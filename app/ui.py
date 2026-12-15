@@ -45,3 +45,16 @@ def current_user_id():
 
 def status_label(value):
     return STATUS_LABELS.get(value, value)
+
+
+def format_date_it(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        parts = str(value).strip().split("-")
+        if len(parts) == 3 and len(parts[0]) == 4:
+            return f"{parts[2]}/{parts[1]}/{parts[0]}"
+    except Exception:
+        pass
+    return str(value)
+

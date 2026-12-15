@@ -6,12 +6,13 @@ from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
 from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from .finance import hydrate_quote_line
 from .branding import client_label, decode_logo
+from .ui import format_date_it
 
 
 def _text(value):
@@ -47,7 +48,8 @@ def _provider_paragraph(provider, styles):
     ):
         if provider.get(key):
             lines.append(f"{label}: {_text(provider[key])}")
-    return Paragraph("<br/>".join(lines) or "Dati del fornitore non configurati", styles["BodyText"])
+    style = styles.get("ProviderText", styles["BodyText"])
+    return Paragraph("<br/>".join(lines) or "Dati del fornitore non configurati", style)
 
 
 def _payment_paragraph(provider, styles):
@@ -60,66 +62,106 @@ def _payment_paragraph(provider, styles):
     ):
         if provider.get(key):
             lines.append(f"<b>{label}:</b> {_text(provider[key])}")
-    return Paragraph("<br/>".join(lines), styles["BodyText"])
+    style = styles.get("PaymentText", styles["BodyText"])
+    return Paragraph("<br/>".join(lines), style)
 
 
 def _document_header(story, title, number, client, provider, styles, line_kind, logo_data, document):
     logo = decode_logo(provider.get("logo_data") or logo_data)
     if logo:
-        image = Image(BytesIO(logo), width=42 * mm, height=22 * mm, kind="proportional")
+        image = Image(BytesIO(logo), width=42 * mm, height=20 * mm, kind="proportional")
     else:
         image = Spacer(42 * mm, 1)
-    header = Table([[image, _provider_paragraph(provider, styles)]], colWidths=[48 * mm, 126 * mm])
+    header = Table([[image, _provider_paragraph(provider, styles)]], colWidths=[46 * mm, 132 * mm])
     header.setStyle(TableStyle([
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0),
         ("RIGHTPADDING", (0, 0), (-1, -1), 5),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
         ("LINEBELOW", (0, 0), (-1, -1), 0.7, colors.HexColor("#d5dce5")),
     ]))
     story.extend([
         header,
-        Spacer(1, 7 * mm),
-        Paragraph(_text(title), styles["Title"]),
-        Paragraph(f"Numero {_text(number)}", styles["Heading2"]),
+        Spacer(1, 3.5 * mm),
+        Paragraph(_text(title), styles["DocTitle"]),
     ])
-    details = [f"Data: {_text(document.get('issue_date', ''))}"]
+    details = [
+        f"<b>Numero:</b> {_text(number)}",
+        f"<b>Data:</b> {_text(format_date_it(document.get('issue_date', '')))}",
+    ]
     if line_kind == "quote" and document.get("valid_until"):
-        details.append(f"Valido fino al: {_text(document['valid_until'])}")
-    story.extend([Paragraph(" · ".join(details), styles["BodyText"]), Spacer(1, 5 * mm)])
+        details.append(f"<b>Valido fino al:</b> {_text(format_date_it(document['valid_until']))}")
+    story.extend([
+        Paragraph(" &nbsp;&nbsp;·&nbsp;&nbsp; ".join(details), styles["DocMeta"]),
+        Spacer(1, 3.5 * mm),
+    ])
 
-    story.append(Paragraph("<b>Cliente / committente</b>", styles["Heading3"]))
-    story.append(Paragraph(_text(client_label(client)), styles["BodyText"]))
+    client_lines = []
+    name = client_label(client)
     address = _address(client)
+    first_line = f"<b>{_text(name)}</b>"
     if address:
-        story.append(Paragraph(_text(address), styles["BodyText"]))
-    for label, key in (
-        ("Codice fiscale", "tax_code"),
-        ("Partita IVA", "vat_number"),
-        ("Email", "email"),
-        ("Telefono", "phone"),
-        ("PEC", "pec"),
-    ):
-        if client.get(key):
-            story.append(Paragraph(f"<b>{label}:</b> {_text(client[key])}", styles["BodyText"]))
+        first_line += f" — {_text(address)}"
+    client_lines.append(first_line)
+
+    fiscal_parts = []
+    if client.get("tax_code"):
+        fiscal_parts.append(f"<b>Codice fiscale:</b> {_text(client['tax_code'])}")
+    if client.get("vat_number"):
+        fiscal_parts.append(f"<b>Partita IVA:</b> {_text(client['vat_number'])}")
+    if fiscal_parts:
+        client_lines.append(" &nbsp;&nbsp;·&nbsp;&nbsp; ".join(fiscal_parts))
+
+    contact_parts = []
     contact_name = client.get("contact_name", "")
     contacts = client.get("contacts", [])
     if not contact_name and contacts:
         first = contacts[0]
         contact_name = " ".join(v for v in (first.get("first_name"), first.get("last_name")) if v) or first.get("name", "")
     if contact_name:
-        story.append(Paragraph(f"<b>Referente:</b> {_text(contact_name)}", styles["BodyText"]))
-    story.append(Spacer(1, 7 * mm))
+        contact_parts.append(f"<b>Referente:</b> {_text(contact_name)}")
+    if client.get("pec"):
+        contact_parts.append(f"<b>PEC:</b> {_text(client['pec'])}")
+    if client.get("email"):
+        contact_parts.append(f"<b>Email:</b> {_text(client['email'])}")
+    if client.get("phone"):
+        contact_parts.append(f"<b>Tel:</b> {_text(client['phone'])}")
+    if contact_parts:
+        client_lines.append(" &nbsp;&nbsp;·&nbsp;&nbsp; ".join(contact_parts))
+
+    client_box = Table([
+        [Paragraph("CLIENTE / COMMITTENTE", styles["ClientTitle"])],
+        [Paragraph("<br/>".join(client_lines), styles["ClientText"])],
+    ], colWidths=[178 * mm])
+    client_box.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 7),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 7),
+        ("TOPPADDING", (0, 0), (-1, -1), 3),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+        ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f8fafc")),
+        ("BOX", (0, 0), (-1, -1), 0.5, colors.HexColor("#e2e8f0")),
+    ]))
+    story.extend([client_box, Spacer(1, 4 * mm)])
 
 
 def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict], totals: dict,
          line_kind: str, logo_data: str = "", signature_data: str = "", document: dict | None = None) -> bytes:
     buffer = BytesIO()
     doc = SimpleDocTemplate(
-        buffer, pagesize=A4, rightMargin=18 * mm, leftMargin=18 * mm,
-        topMargin=16 * mm, bottomMargin=18 * mm,
+        buffer, pagesize=A4, rightMargin=16 * mm, leftMargin=16 * mm,
+        topMargin=13 * mm, bottomMargin=13 * mm,
     )
     styles = getSampleStyleSheet()
+    styles.add(ParagraphStyle("DocTitle", parent=styles["Heading1"], fontSize=15, leading=18, textColor=colors.HexColor("#174b71"), fontName="Helvetica-Bold", spaceAfter=0))
+    styles.add(ParagraphStyle("DocMeta", parent=styles["Normal"], fontSize=9.5, leading=13, textColor=colors.HexColor("#374151")))
+    styles.add(ParagraphStyle("ClientTitle", parent=styles["Normal"], fontSize=8, leading=10, textColor=colors.HexColor("#174b71"), fontName="Helvetica-Bold"))
+    styles.add(ParagraphStyle("ClientText", parent=styles["Normal"], fontSize=8.5, leading=11.5, textColor=colors.HexColor("#1f2937")))
+    styles.add(ParagraphStyle("ProviderText", parent=styles["Normal"], fontSize=8.5, leading=11, textColor=colors.HexColor("#1f2937")))
+    styles.add(ParagraphStyle("FooterSectionTitle", parent=styles["Normal"], fontSize=9.5, leading=12, textColor=colors.HexColor("#174b71"), fontName="Helvetica-Bold"))
+    styles.add(ParagraphStyle("PaymentText", parent=styles["Normal"], fontSize=8.5, leading=11, textColor=colors.HexColor("#1f2937")))
+    styles.add(ParagraphStyle("DocNote", parent=styles["Normal"], fontSize=8, leading=10.5, textColor=colors.HexColor("#4b5563"), fontName="Helvetica-Oblique"))
+
     story = []
     _document_header(story, title, number, client, provider, styles, line_kind, logo_data, document or {})
     document = document or {}
@@ -138,7 +180,7 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
                 _money(line.get("unit_price_cents", 0)),
                 _money(line.get("net_cents", 0)),
             ])
-        widths = [76 * mm, 20 * mm, 36 * mm, 42 * mm]
+        widths = [78 * mm, 20 * mm, 38 * mm, 42 * mm]
     else:
         rows = [["Descrizione", "Tipo"]]
         for line in lines:
@@ -146,7 +188,7 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
                 Paragraph(_text(line["description"]), styles["BodyText"]),
                 "Rimborso spese" if line.get("kind") == "expense" else "Prestazione",
             ])
-        widths = [134 * mm, 40 * mm]
+        widths = [136 * mm, 42 * mm]
     table = Table(rows, colWidths=widths, repeatRows=1)
     table.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#174b71")),
@@ -154,9 +196,9 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
         ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#d5dce5")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("ALIGN", (1, 1), (-1, -1), "RIGHT" if line_kind == "quote" else "LEFT"),
-        ("PADDING", (0, 0), (-1, -1), 7),
+        ("PADDING", (0, 0), (-1, -1), 4.5),
     ]))
-    story.extend([table, Spacer(1, 7 * mm)])
+    story.extend([table, Spacer(1, 3.5 * mm)])
 
     if line_kind == "quote":
         total_rows = [
@@ -190,12 +232,12 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
         if totals.get("services_cents") is not None:
             total_rows.insert(0, ["Compenso lordo", _money(totals["services_cents"])])
 
-    totals_table = Table(total_rows, colWidths=[130 * mm, 44 * mm], hAlign="RIGHT")
+    totals_table = Table(total_rows, colWidths=[132 * mm, 46 * mm], hAlign="RIGHT")
     totals_table.setStyle(TableStyle([
         ("ALIGN", (1, 0), (-1, -1), "RIGHT"),
         ("LINEABOVE", (0, -1), (-1, -1), 0.8, colors.HexColor("#174b71")),
         ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
-        ("PADDING", (0, 0), (-1, -1), 5),
+        ("PADDING", (0, 0), (-1, -1), 3.5),
     ]))
     story.append(totals_table)
 
@@ -205,11 +247,11 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
     )
     if gross_up:
         story.extend([
-            Spacer(1, 3 * mm),
+            Spacer(1, 2.5 * mm),
             Paragraph(
                 "Gli importi lordi sono calcolati in modo che, dedotta la ritenuta d'acconto, "
                 "l'importo netto da corrispondere sia quello concordato.",
-                styles["BodyText"],
+                styles["DocNote"],
             ),
         ])
     if line_kind == "quote":
@@ -219,22 +261,44 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
             ("Condizioni commerciali", "commercial_terms"),
         ):
             if document.get(key):
-                story.extend([Spacer(1, 3 * mm), Paragraph(f"<b>{label}:</b> {_text(document[key])}", styles["BodyText"])])
+                story.extend([Spacer(1, 2.5 * mm), Paragraph(f"<b>{label}:</b> {_text(document[key])}", styles["DocNote"])])
 
     if line_kind == "receipt":
         signature = decode_logo(provider.get("signature_data") or signature_data)
-        if signature:
-            story.append(KeepTogether([
-                Spacer(1, 12 * mm),
-                Paragraph("Firma", styles["BodyText"]),
-                Spacer(1, 2 * mm),
-                Image(BytesIO(signature), width=48 * mm, height=22 * mm, kind="proportional", hAlign="LEFT"),
-            ]))
-        if any(provider.get(key) for key in ("provider_account_holder", "provider_bank_name", "provider_iban", "provider_bic")):
-            story.append(KeepTogether([
-                Spacer(1, 10 * mm),
-                Paragraph("Estremi per il pagamento", styles["Heading3"]),
+        has_payment = any(provider.get(key) for key in ("provider_account_holder", "provider_bank_name", "provider_iban", "provider_bic"))
+
+        pay_cell = []
+        if has_payment:
+            pay_cell.extend([
+                Paragraph("Estremi per il pagamento", styles["FooterSectionTitle"]),
+                Spacer(1, 1 * mm),
                 _payment_paragraph(provider, styles),
+            ])
+
+        sig_cell = []
+        if signature:
+            sig_cell.extend([
+                Paragraph("Firma", styles["FooterSectionTitle"]),
+                Spacer(1, 1.5 * mm),
+                Image(BytesIO(signature), width=44 * mm, height=18 * mm, kind="proportional", hAlign="LEFT"),
+            ])
+        else:
+            sig_cell.extend([
+                Paragraph("Firma", styles["FooterSectionTitle"]),
+            ])
+
+        if pay_cell or sig_cell:
+            footer_table = Table([[pay_cell or Spacer(1, 1), sig_cell or Spacer(1, 1)]], colWidths=[116 * mm, 62 * mm])
+            footer_table.setStyle(TableStyle([
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ]))
+            story.append(KeepTogether([
+                Spacer(1, 4 * mm),
+                footer_table,
             ]))
 
     doc.build(story)

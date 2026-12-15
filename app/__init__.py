@@ -55,8 +55,10 @@ def create_app(test_config: dict | None = None) -> Flask:
         import json
         return json.loads(value)
 
-    from .ui import status_label
+    from .ui import format_date_it, status_label
     app.template_filter("status_label")(status_label)
+    app.template_filter("format_date")(format_date_it)
+    app.template_filter("date_it")(format_date_it)
 
     @app.template_filter("client_label")
     def client_label_filter(client):

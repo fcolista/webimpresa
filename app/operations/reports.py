@@ -10,6 +10,7 @@ from flask import abort, make_response, render_template, request
 from ..branding import client_label
 from ..db import get_db
 from ..security import login_required
+from ..ui import format_date_it
 from .common import bp
 
 MONTHS = (
@@ -144,7 +145,7 @@ def report_csv(kind):
             f"ricevute-{year}.csv",
             ["Numero", "Data", "Data pagamento", "Cliente", "Codice fiscale", "Partita IVA", "Oggetto", "Compenso lordo", "Contributo",
              "Rimborsi spese", "Bollo", "Base ritenuta", "Ritenuta d'acconto", "Totale documento", "Netto corrisposto"],
-            [[r["number"], r["issue_date"], r["paid_date"], r["client"], r["tax_code"], r["vat_number"], r["subject"], r["services"],
+            [[r["number"], format_date_it(r["issue_date"]), format_date_it(r["paid_date"]), r["client"], r["tax_code"], r["vat_number"], r["subject"], r["services"],
               r["contribution"], r["expenses"], r["stamp"], r["withholding_base"], r["withholding"], r["gross"], r["net_due"]]
              for r in records] + [["Totale", "", "", "", "", "", "", summary["totals"]["services"], summary["totals"]["contribution"],
                                    summary["totals"]["expenses"], summary["totals"]["stamp"], summary["totals"]["withholding_base"],

@@ -47,8 +47,24 @@ def test_withholding_report_and_csv_exports(user_client):
     receipts_csv = user_client.get("/reports/receipts.csv?year=2026").data.decode("utf-8-sig").splitlines()
     assert len(receipts_csv) == 1 + 3 + 1
     assert receipts_csv[-1].startswith("Totale;")
+    assert ";10/03/2026;10/03/2026;" in receipts_csv[1]
     assert user_client.get("/reports/unknown.csv?year=2026").status_code == 404
     assert user_client.get("/reports/receipts.csv?year=abc").status_code == 400
+
+
+def test_receipt_pdf_date_format_and_compact_client_layout(user_client):
+    client_id = create_client(user_client, name="Studio Grafico", tax_code="SGRAAA80A01H501U", vat_number="IT98765432109")
+    url = make_receipt(user_client, client_id, "800", "2026-10-16", issue=True, paid=False, subject="Consulenza")
+    pdf_response = user_client.get(url + "/pdf")
+    assert pdf_response.status_code == 200
+    reader = PdfReader(BytesIO(pdf_response.data))
+    assert len(reader.pages) == 1
+    page_text = reader.pages[0].extract_text()
+    assert "Data: 16/10/2026" in page_text
+    assert "2026-10-16" not in page_text
+    assert "Codice fiscale: SGRAAA80A01H501U" in page_text
+    assert "Partita IVA: IT98765432109" in page_text
+    assert "Firma" in page_text
 
 
 def test_statuses_are_shown_in_italian(user_client):

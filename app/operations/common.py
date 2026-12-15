@@ -13,12 +13,6 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 RECEIPT_NUMBER_RE = re.compile(r"^(\d{4})-(\d{3,})$")
 
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-
-
-RECEIPT_NUMBER_RE = re.compile(r"^(\d{4})-(\d{3,})$")
-
-
 def _client_data(client_id: int):
     client = get_db().execute("SELECT * FROM clients WHERE id=? AND archived=0", (client_id,)).fetchone()
     if not client:

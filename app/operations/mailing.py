@@ -14,7 +14,7 @@ from .common import EMAIL_RE, _get_quote, _get_receipt, _limited, bp, g_user_id
 @bp.route("/email/<kind>/<int:document_id>", methods=["GET", "POST"])
 @login_required("user")
 def send_document_email(kind, document_id):
-    from .mailer import send_document
+    from ..mailer import send_document
     if kind == "quote":
         document, lines = _get_quote(document_id)
         settings = get_settings()

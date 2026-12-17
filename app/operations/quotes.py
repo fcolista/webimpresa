@@ -31,7 +31,7 @@ def quotes():
         params.append(status)
     clause = " WHERE " + " AND ".join(where) if where else ""
     rows = get_db().execute(
-        f"SELECT q.id,q.number,q.status,q.issue_date,q.valid_until,q.totals,q.client_snapshot FROM quotes q{clause} ORDER BY q.issue_date DESC,q.id DESC LIMIT 250",
+        f"SELECT q.id,q.number,q.status,q.issue_date,q.valid_until,q.totals,q.client_snapshot,q.tax_config FROM quotes q{clause} ORDER BY q.issue_date DESC,q.id DESC LIMIT 250",
         params,
     ).fetchall()
     return render_template("quotes.html", quotes=rows, query=query, status=status)

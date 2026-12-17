@@ -171,16 +171,27 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
         and bool(totals.get("withholding_cents", 0))
     )
     if line_kind == "quote":
-        rows = [["Descrizione", "Quantità", "Compenso lordo unit." if gross_up else "Prezzo unit. netto",
-                 "Totale lordo" if gross_up else "Totale netto"]]
-        for line in lines:
-            rows.append([
-                Paragraph(_text(line["description"]), styles["BodyText"]),
-                line.get("quantity", "1"),
-                _money(line.get("unit_price_cents", 0)),
-                _money(line.get("net_cents", 0)),
-            ])
-        widths = [78 * mm, 20 * mm, 38 * mm, 42 * mm]
+        if gross_up:
+            rows = [["Descrizione", "Quantità", "Netto concordato", "Compenso lordo unit.", "Totale lordo"]]
+            for line in lines:
+                rows.append([
+                    Paragraph(_text(line["description"]), styles["BodyText"]),
+                    line.get("quantity", "1"),
+                    _money(line.get("entered_unit_price_cents", line.get("unit_price_cents", 0))),
+                    _money(line.get("unit_price_cents", 0)),
+                    _money(line.get("net_cents", 0)),
+                ])
+            widths = [60 * mm, 18 * mm, 32 * mm, 34 * mm, 34 * mm]
+        else:
+            rows = [["Descrizione", "Quantità", "Prezzo unit. netto", "Totale netto"]]
+            for line in lines:
+                rows.append([
+                    Paragraph(_text(line["description"]), styles["BodyText"]),
+                    line.get("quantity", "1"),
+                    _money(line.get("unit_price_cents", 0)),
+                    _money(line.get("net_cents", 0)),
+                ])
+            widths = [78 * mm, 20 * mm, 38 * mm, 42 * mm]
     else:
         rows = [["Descrizione", "Tipo"]]
         for line in lines:

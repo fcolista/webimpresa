@@ -20,3 +20,48 @@ def test_net_quote_grosses_up_and_edit_keeps_single_record(user_client, app):
     with app.app_context():
         rows = get_db().execute("SELECT number,totals FROM quotes").fetchall()
     assert len(rows) == 1 and json.loads(rows[0][1])["net_due_cents"] == 20000
+
+
+def test_net_quote_detail_and_pdf_display_labels(user_client):
+    from io import BytesIO
+    from pypdf import PdfReader
+
+    cid = create_client(user_client)
+    res = user_client.post("/quotes/new", data={
+        "_csrf": csrf(user_client),
+        "client_id": str(cid),
+        "issue_date": "2026-10-16",
+        "withholding_rate": "20",
+        "amount_mode": "net",
+        "description[]": ["Sviluppo software"],
+        "quantity[]": ["4"],
+        "unit_price[]": ["50"],
+        "discount[]": ["0"],
+        "vat[]": ["0"],
+        "withholding[]": ["1"],
+    })
+    assert res.status_code == 302
+    detail_html = user_client.get(res.location).data.decode()
+
+    # Detail page must show both net agreed and grossed-up values with correct labels
+    assert "Netto concordato unit." in detail_html
+    assert "Totale netto concordato" in detail_html
+    assert "Compenso lordo unit." in detail_html
+    assert "Totale lordo" in detail_html
+    assert "€ 50.00" in detail_html
+    assert "€ 200.00" in detail_html
+    assert "€ 62.50" in detail_html
+    assert "€ 250.00" in detail_html
+    assert "Netto da corrispondere" in detail_html
+
+    # PDF download must also display the agreed net and gross clearly
+    pdf_res = user_client.get(res.location + "/pdf")
+    assert pdf_res.status_code == 200
+    pdf_text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf_res.data)).pages)
+    assert "Netto concordato" in pdf_text
+    assert "€ 50.00" in pdf_text
+    assert "Compenso lordo unit." in pdf_text
+    assert "€ 62.50" in pdf_text
+    assert "€ 250.00" in pdf_text
+    assert "Importo al netto della ritenuta" in pdf_text
+    assert "€ 200.00" in pdf_text

@@ -165,33 +165,16 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
     story = []
     _document_header(story, title, number, client, provider, styles, line_kind, logo_data, document or {})
     document = document or {}
-    gross_up = (
-        line_kind == "quote"
-        and json.loads(document.get("tax_config") or "{}").get("amount_mode") == "net"
-        and bool(totals.get("withholding_cents", 0))
-    )
     if line_kind == "quote":
-        if gross_up:
-            rows = [["Descrizione", "Quantità", "Netto concordato", "Compenso lordo unit.", "Totale lordo"]]
-            for line in lines:
-                rows.append([
-                    Paragraph(_text(line["description"]), styles["BodyText"]),
-                    line.get("quantity", "1"),
-                    _money(line.get("entered_unit_price_cents", line.get("unit_price_cents", 0))),
-                    _money(line.get("unit_price_cents", 0)),
-                    _money(line.get("net_cents", 0)),
-                ])
-            widths = [60 * mm, 18 * mm, 32 * mm, 34 * mm, 34 * mm]
-        else:
-            rows = [["Descrizione", "Quantità", "Prezzo unit. netto", "Totale netto"]]
-            for line in lines:
-                rows.append([
-                    Paragraph(_text(line["description"]), styles["BodyText"]),
-                    line.get("quantity", "1"),
-                    _money(line.get("unit_price_cents", 0)),
-                    _money(line.get("net_cents", 0)),
-                ])
-            widths = [78 * mm, 20 * mm, 38 * mm, 42 * mm]
+        rows = [["Descrizione", "Quantità", "Prezzo unit. netto", "Totale netto"]]
+        for line in lines:
+            rows.append([
+                Paragraph(_text(line["description"]), styles["BodyText"]),
+                line.get("quantity", "1"),
+                _money(line.get("unit_price_cents", 0)),
+                _money(line.get("net_cents", 0)),
+            ])
+        widths = [78 * mm, 20 * mm, 38 * mm, 42 * mm]
     else:
         rows = [["Descrizione", "Tipo"]]
         for line in lines:
@@ -212,16 +195,19 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
     story.extend([table, Spacer(1, 3.5 * mm)])
 
     if line_kind == "quote":
-        total_rows = [
-            ["Imponibile", _money(totals.get("taxable_cents", 0))],
-            ["IVA", _money(totals.get("vat_cents", 0))],
-        ]
-        if totals.get("withholding_cents", 0):
+        total_rows = []
+        has_vat = bool(totals.get("vat_cents", 0))
+        has_withholding = bool(totals.get("withholding_cents", 0))
+        if has_vat:
+            total_rows.append(["Imponibile", _money(totals.get("taxable_cents", 0))])
+            total_rows.append(["IVA", _money(totals.get("vat_cents", 0))])
+            total_rows.append(["Totale preventivo", _money(totals.get("total_cents", 0))])
+        else:
+            total_rows.append(["Totale preventivo", _money(totals.get("total_cents", 0))])
+        if has_withholding:
             rate = totals.get("withholding_rate_bp", 0) / 100
             total_rows.append([f"Ritenuta d'acconto ({rate:g}%)", f"- {_money(totals['withholding_cents'])}"])
-        total_rows.append(["Totale preventivo", _money(totals.get("total_cents", 0))])
-        if totals.get("withholding_cents", 0):
-            total_rows.append(["Importo al netto della ritenuta", _money(totals.get("net_due_cents", 0))])
+            total_rows.append(["Netto da corrispondere", _money(totals.get("net_due_cents", 0))])
     else:
         total_rows = []
         for label, key in (
@@ -252,11 +238,11 @@ def _pdf(title: str, number: str, client: dict, provider: dict, lines: list[dict
     ]))
     story.append(totals_table)
 
-    gross_up = gross_up or (
+    receipt_gross_up = (
         line_kind == "receipt" and totals.get("amount_mode") == "net"
         and bool(totals.get("withholding_cents", 0) or totals.get("contribution_cents", 0))
     )
-    if gross_up:
+    if receipt_gross_up:
         story.extend([
             Spacer(1, 2.5 * mm),
             Paragraph(

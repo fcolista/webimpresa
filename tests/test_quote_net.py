@@ -43,25 +43,31 @@ def test_net_quote_detail_and_pdf_display_labels(user_client):
     assert res.status_code == 302
     detail_html = user_client.get(res.location).data.decode()
 
-    # Detail page must show both net agreed and grossed-up values with correct labels
-    assert "Netto concordato unit." in detail_html
-    assert "Totale netto concordato" in detail_html
-    assert "Compenso lordo unit." in detail_html
-    assert "Totale lordo" in detail_html
-    assert "€ 50.00" in detail_html
-    assert "€ 200.00" in detail_html
+    # Detail page has simple Prezzo unitario and Totale, no redundant Imponibile when VAT is 0
+    assert "Prezzo unitario" in detail_html
+    assert "Totale" in detail_html
     assert "€ 62.50" in detail_html
     assert "€ 250.00" in detail_html
+    assert "Totale preventivo" in detail_html
+    assert "Ritenuta d'acconto (20%)" in detail_html
+    assert "- € 50.00" in detail_html
     assert "Netto da corrispondere" in detail_html
+    assert "€ 200.00" in detail_html
+    assert "Imponibile" not in detail_html
 
-    # PDF download must also display the agreed net and gross clearly
+    # PDF download is clean and professional for client: no internal gross-up notes, no redundant Imponibile
     pdf_res = user_client.get(res.location + "/pdf")
     assert pdf_res.status_code == 200
     pdf_text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf_res.data)).pages)
-    assert "Netto concordato" in pdf_text
-    assert "€ 50.00" in pdf_text
-    assert "Compenso lordo unit." in pdf_text
+    assert "Prezzo unit. netto" in pdf_text
     assert "€ 62.50" in pdf_text
     assert "€ 250.00" in pdf_text
-    assert "Importo al netto della ritenuta" in pdf_text
+    assert "Totale preventivo" in pdf_text
+    assert "Ritenuta d'acconto (20%)" in pdf_text
+    assert "- € 50.00" in pdf_text
+    assert "Netto da corrispondere" in pdf_text
     assert "€ 200.00" in pdf_text
+    assert "Imponibile" not in pdf_text
+    assert "Compenso lordo unit." not in pdf_text
+    assert "Netto concordato" not in pdf_text
+    assert "importo netto da corrispondere sia quello concordato" not in pdf_text

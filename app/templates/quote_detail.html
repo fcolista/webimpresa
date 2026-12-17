@@ -7,27 +7,22 @@
 </div>
 <section class="card">
   <h2>Voci del preventivo</h2>
-  {% set is_net = (quote.tax_config|from_json).get('amount_mode') == 'net' and totals.withholding_cents %}
-  {% if is_net %}
-  <p class="muted">Prezzi inseriti come netti da ricevere dopo la ritenuta. I compensi lordi vengono ricalcolati maggiorando l'importo (gross-up al {{ '%.0f'|format(totals.withholding_rate_bp/100) }}%) in modo che, dedotta la ritenuta d'acconto, il netto corrisposto sia esattamente di <strong>€ {{ '%.2f'|format(totals.net_due_cents/100) }}</strong>.</p>
-  <div class="table-wrap"><table><thead><tr><th>Descrizione</th><th>Quantità</th><th>Netto concordato unit.</th><th>Totale netto concordato</th><th>Compenso lordo unit.</th><th>Totale lordo</th></tr></thead><tbody>
-  {% for line in lines %}<tr><td>{{ line.description }}</td><td>{{ line.quantity }}</td><td>€ {{ '%.2f'|format(line.entered_unit_price_cents/100) }}</td><td>€ {{ '%.2f'|format(line.entered_net_cents/100) }}</td><td>€ {{ '%.2f'|format(line.unit_price_cents/100) }}</td><td>€ {{ '%.2f'|format(line.net_cents/100) }}</td></tr>{% endfor %}
-  </tbody></table></div>
-  <div class="totals">
-    <div>Totale netto concordato <strong>€ {{ '%.2f'|format(totals.net_due_cents/100) }}</strong></div>
-    <div>Compenso lordo imponibile <strong>€ {{ '%.2f'|format(totals.taxable_cents/100) }}</strong></div>
-    {% if totals.vat_cents %}<div>IVA <strong>€ {{ '%.2f'|format(totals.vat_cents/100) }}</strong></div>{% endif %}
-    <div>Ritenuta d'acconto ({{ '%.0f'|format(totals.withholding_rate_bp/100) }}%) <strong>- € {{ '%.2f'|format(totals.withholding_cents/100) }}</strong></div>
-    <div>Totale fatturato lordo <strong>€ {{ '%.2f'|format(totals.total_cents/100) }}</strong></div>
-    <div class="grand">Netto da corrispondere <strong>€ {{ '%.2f'|format(totals.net_due_cents/100) }}</strong></div>
-  </div>
-  {% else %}
-  <p class="muted">I prezzi unitari sono al netto dell'IVA; il totale della riga tiene conto dello sconto e non include l'IVA.</p>
-  <div class="table-wrap"><table><thead><tr><th>Descrizione</th><th>Quantità</th><th>Prezzo unitario netto</th><th>Totale netto</th></tr></thead><tbody>
+  <div class="table-wrap"><table><thead><tr><th>Descrizione</th><th>Quantità</th><th>Prezzo unitario</th><th>Totale</th></tr></thead><tbody>
   {% for line in lines %}<tr><td>{{ line.description }}</td><td>{{ line.quantity }}</td><td>€ {{ '%.2f'|format(line.unit_price_cents/100) }}</td><td>€ {{ '%.2f'|format(line.net_cents/100) }}</td></tr>{% endfor %}
   </tbody></table></div>
-  <div class="totals"><div>Imponibile <strong>€ {{ '%.2f'|format(totals.taxable_cents/100) }}</strong></div><div>IVA <strong>€ {{ '%.2f'|format(totals.vat_cents/100) }}</strong></div>{% if totals.withholding_cents %}<div>Ritenuta d'acconto <strong>€ {{ '%.2f'|format(totals.withholding_cents/100) }}</strong></div>{% endif %}<div class="grand">Totale preventivo <strong>€ {{ '%.2f'|format(totals.total_cents/100) }}</strong></div>{% if totals.withholding_cents %}<div>Al netto della ritenuta <strong>€ {{ '%.2f'|format(totals.net_due_cents/100) }}</strong></div>{% endif %}</div>
-  {% endif %}
+  <div class="totals">
+    {% if totals.vat_cents %}
+    <div>Imponibile <strong>€ {{ '%.2f'|format(totals.taxable_cents/100) }}</strong></div>
+    <div>IVA <strong>€ {{ '%.2f'|format(totals.vat_cents/100) }}</strong></div>
+    <div>Totale preventivo <strong>€ {{ '%.2f'|format(totals.total_cents/100) }}</strong></div>
+    {% else %}
+    <div{% if not totals.withholding_cents %} class="grand"{% endif %}>Totale preventivo <strong>€ {{ '%.2f'|format(totals.total_cents/100) }}</strong></div>
+    {% endif %}
+    {% if totals.withholding_cents %}
+    <div>Ritenuta d'acconto ({{ '%.0f'|format(totals.withholding_rate_bp/100) }}%) <strong>- € {{ '%.2f'|format(totals.withholding_cents/100) }}</strong></div>
+    <div class="grand">Netto da corrispondere <strong>€ {{ '%.2f'|format(totals.net_due_cents/100) }}</strong></div>
+    {% endif %}
+  </div>
   {% if quote.payment_terms %}<p><b>Condizioni di pagamento:</b> {{ quote.payment_terms }}</p>{% endif %}
   {% if quote.notes %}<p><b>Note:</b> {{ quote.notes }}</p>{% endif %}{% if quote.commercial_terms %}<p><b>Condizioni commerciali:</b> {{ quote.commercial_terms }}</p>{% endif %}
 </section>

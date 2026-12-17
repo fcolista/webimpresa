@@ -120,8 +120,9 @@ def test_net_quote_pdf_explains_gross_amounts(user_client):
     })
     pdf = user_client.get(response.location + "/pdf")
     text = "\n".join(page.extract_text() or "" for page in PdfReader(BytesIO(pdf.data)).pages)
-    assert "Compenso lordo unit." in text and "€ 125.00" in text
-    assert "importo netto da corrispondere sia quello concordato" in " ".join(text.split())
+    assert "Prezzo unit. netto" in text and "€ 125.00" in text
+    assert "Netto da corrispondere" in text and "€ 100.00" in text
+    assert "importo netto da corrispondere sia quello concordato" not in text
 
 
 def test_invalid_client_keeps_contacts(user_client):

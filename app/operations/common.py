@@ -1,14 +1,12 @@
 from __future__ import annotations
 
 from datetime import date
-from decimal import Decimal
-import json
 import re
 
 from flask import Blueprint, abort
 
 from ..db import get_db
-from ..finance import cents, hydrate_quote_line, money
+from ..finance import hydrate_quote_line
 
 bp = Blueprint("operations", __name__)
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -118,18 +116,7 @@ def _get_quote(quote_id):
     if not quote:
         abort(404)
     lines = get_db().execute("SELECT * FROM quote_lines WHERE quote_id=? ORDER BY position", (quote_id,)).fetchall()
-    tax_config = json.loads(quote["tax_config"] or "{}")
-    entered = tax_config.get("entered_unit_prices_cents") if tax_config.get("amount_mode") == "net" else None
-    hydrated = []
-    for idx, line in enumerate(lines):
-        item = hydrate_quote_line(dict(line))
-        if entered and idx < len(entered):
-            item["entered_unit_price_cents"] = entered[idx]
-            item["entered_net_cents"] = cents(Decimal(str(item["quantity"])) * money(entered[idx]))
-        else:
-            item["entered_unit_price_cents"] = item["unit_price_cents"]
-            item["entered_net_cents"] = item["net_cents"]
-        hydrated.append(item)
+    hydrated = [hydrate_quote_line(dict(line)) for line in lines]
     return quote, hydrated
 
 
